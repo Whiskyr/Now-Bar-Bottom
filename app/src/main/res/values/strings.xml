@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Now Bar Bottom</string>
+    <string name="xposed_description">Moves the Samsung Now Bar on the lock screen down to the bottom (Galaxy A series with in-display fingerprint)</string>
+</resources>
