@@ -21,8 +21,8 @@ public class MainHook implements IXposedHookLoadPackage {
 
     private static final String TARGET_VIEW_NAME = "nowbar_card_container";
 
-    private static final ConcurrentHashMap<Long, Boolean> NAME_CACHE = new ConcurrentHashMap<>();
-    private static volatile int lastLoggedMargin = Integer.MIN_VALUE;
+    private static final ConcurrentHashMap<Long, String> NAME_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Boolean> LOGGED = new ConcurrentHashMap<>();
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -52,30 +52,36 @@ public class MainHook implements IXposedHookLoadPackage {
     private static void handle(View view, ViewGroup.LayoutParams lp) {
         if (!(lp instanceof ViewGroup.MarginLayoutParams)) return;
         int id = view.getId();
-        if (id == View.NO_ID || (id >>> 24) != 0x7f) return;
+        if (id == View.NO_ID) return;
 
         Resources res = view.getResources();
         long key = ((long) System.identityHashCode(res) << 32) | (id & 0xffffffffL);
-        Boolean hit = NAME_CACHE.get(key);
-        if (hit == null) {
-            boolean match = false;
+        String name = NAME_CACHE.get(key);
+        if (name == null) {
+            name = "";
             try {
-                match = TARGET_VIEW_NAME.equals(res.getResourceEntryName(id));
+                name = res.getResourceEntryName(id);
             } catch (Throwable ignored) {
             }
-            hit = match;
-            NAME_CACHE.put(key, hit);
+            NAME_CACHE.put(key, name);
         }
-        if (!hit) return;
+        if (name.isEmpty()) return;
+
+        boolean exact = TARGET_VIEW_NAME.equals(name);
+        if (!exact && !name.toLowerCase().contains("nowbar")) return;
 
         ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) lp;
         int target = Math.round(res.getDisplayMetrics().heightPixels * BOTTOM_MARGIN_RATIO);
-        if (m.bottomMargin > target) {
-            if (lastLoggedMargin != m.bottomMargin) {
-                lastLoggedMargin = m.bottomMargin;
-                XposedBridge.log(TAG + ": bottomMargin " + m.bottomMargin + " -> " + target);
-            }
+        int before = m.bottomMargin;
+        boolean apply = exact && before > target;
+        if (apply) {
             m.bottomMargin = target;
+        }
+
+        String logKey = name + ":" + before;
+        if (LOGGED.size() < 300 && LOGGED.putIfAbsent(logKey, Boolean.TRUE) == null) {
+            XposedBridge.log(TAG + ": view=" + name + " bottomMargin=" + before
+                    + " target=" + target + (apply ? " APPLIED" : ""));
         }
     }
 }
